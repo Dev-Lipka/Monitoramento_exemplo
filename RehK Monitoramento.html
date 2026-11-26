@@ -1,0 +1,680 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>RehK Monitoramento</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: faixa de KPIs no topo, topologia da rede à esquerda, servidor matriz à direita, unidades, gráfico de CPU e eventos embaixo. */
+:root {
+  --bg: #05070d; --surface: #0a0f1d; --surface2: #0f1629; --line: #19233d; --line2: #26335a;
+  --fg: #eef2fb; --muted: #8592b1; --accent: #1e90ff; --accent2: #0a5cff;
+  --ok: #2ee59d; --warn: #ffb020; --bad: #ff4d5e;
+  --c1: #3aa0ff; --c2: #2dd4bf; --c3: #a78bfa; --c4: #f472b6;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f1f5fc; --surface: #ffffff; --surface2: #f5f8fe; --line: #dce4f2; --line2: #c2cde4;
+    --fg: #0a1226; --muted: #5a6785; --accent: #0a62e6; --accent2: #0a4ccc;
+    --ok: #0b9a66; --warn: #b36f00; --bad: #d42a3c;
+    --c1: #0a62e6; --c2: #0d9488; --c3: #7c4ddb; --c4: #d6338a;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f1f5fc; --surface: #ffffff; --surface2: #f5f8fe; --line: #dce4f2; --line2: #c2cde4;
+  --fg: #0a1226; --muted: #5a6785; --accent: #0a62e6; --accent2: #0a4ccc;
+  --ok: #0b9a66; --warn: #b36f00; --bad: #d42a3c;
+  --c1: #0a62e6; --c2: #0d9488; --c3: #7c4ddb; --c4: #d6338a;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 14px; line-height: 1.45;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+h2 { font-family: var(--f-display); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0; }
+
+/* header */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.brand svg { width: 44px; height: 44px; flex: none; }
+.word { font-family: var(--f-display); font-weight: 700; font-size: 26px; letter-spacing: -.01em; line-height: 1; }
+.word b { color: var(--accent); font-weight: 700; }
+.sub { font-size: 10.5px; letter-spacing: .5em; color: var(--muted); margin-top: 6px; text-transform: uppercase; }
+.divider { width: 1px; align-self: stretch; background: var(--line2); }
+.title-block { display: flex; flex-direction: column; }
+.title-block strong { font-family: var(--f-display); font-size: 15px; font-weight: 600; }
+.title-block span { color: var(--muted); font-size: 12px; }
+.head-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.clock { font-size: 13px; color: var(--muted); padding: 0 6px; }
+.btn {
+  font: inherit; font-weight: 500; color: var(--fg); background: var(--surface2); border: 1px solid var(--line2);
+  border-radius: 8px; padding: 8px 14px; cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible, .unit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.danger { border-color: var(--bad); color: var(--bad); }
+
+.pill { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 500; border: 1px solid var(--line2); white-space: nowrap; }
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: block; }
+.pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+.pill.ok i { animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 5px rgba(46,229,157,.18); } }
+
+/* panels */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.kpi .l { color: var(--muted); font-size: 12px; }
+.kpi .v { font-family: var(--f-display); font-size: 28px; font-weight: 600; margin-top: 4px; letter-spacing: -.02em; }
+.kpi .v small { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 3px; }
+.kpi .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+.main { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; }
+.scroll { overflow-x: auto; }
+.topo { min-width: 680px; display: block; width: 100%; height: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: block; }
+
+/* topology svg */
+.lnk { stroke: var(--line2); stroke-width: 2; fill: none; }
+.lnk.bad { stroke: var(--bad); stroke-dasharray: 5 6; }
+.pkt { fill: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); }
+.node-box { fill: var(--surface2); stroke: var(--line2); stroke-width: 1.5; }
+.unit-hub { cursor: pointer; }
+.unit-hub.sel .node-box { stroke: var(--accent); stroke-width: 2.5; }
+.unit-hub.down .node-box { stroke: var(--bad); }
+.t-label { fill: var(--fg); font-family: var(--f-display); font-weight: 600; font-size: 14px; }
+.t-sub { fill: var(--muted); font-size: 11px; font-family: var(--f-mono); }
+.t-cap { fill: var(--muted); font-size: 10.5px; letter-spacing: .14em; font-family: var(--f-display); font-weight: 600; }
+.t-big { fill: var(--fg); font-family: var(--f-display); font-weight: 600; font-size: 28px; }
+.lat-t { fill: var(--muted); font-size: 11px; font-family: var(--f-mono); paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+.bar-bg { fill: var(--line); }
+.bar-fg { fill: var(--accent); transition: width .6s ease; }
+.pc rect.scr { fill-opacity: .2; stroke-width: 1.6; }
+.pc line { stroke-width: 1.6; }
+.pc.ok rect.scr { stroke: var(--ok); fill: var(--ok); } .pc.ok line { stroke: var(--ok); }
+.pc.warn rect.scr { stroke: var(--warn); fill: var(--warn); fill-opacity: .4; } .pc.warn line { stroke: var(--warn); }
+.pc.off rect.scr { stroke: var(--muted); fill: var(--muted); fill-opacity: .05; } .pc.off line { stroke: var(--muted); }
+.pc.net rect.scr { stroke: var(--bad); fill: var(--bad); fill-opacity: .08; stroke-dasharray: 3 2; } .pc.net line { stroke: var(--bad); }
+.cloud { fill: var(--surface2); stroke: var(--line2); stroke-width: 1.5; }
+
+/* server panel */
+.srv { display: flex; flex-direction: column; gap: 16px; }
+.srv-top { display: flex; gap: 16px; align-items: center; }
+.gauge { position: relative; width: 112px; height: 112px; flex: none; }
+.gauge svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.gauge .g-bg { stroke: var(--line); fill: none; stroke-width: 9; }
+.gauge .g-fg { stroke: var(--accent); fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset .6s ease, stroke .3s; }
+.gauge .g-txt { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.gauge .g-txt b { font-family: var(--f-display); font-size: 26px; font-weight: 600; line-height: 1; }
+.gauge .g-txt span { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.srv-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; flex: 1; min-width: 0; }
+.srv-meta div span { display: block; font-size: 11.5px; color: var(--muted); }
+.srv-meta div b { font-weight: 500; font-size: 14px; }
+.meter { display: flex; flex-direction: column; gap: 10px; }
+.meter .row { display: grid; grid-template-columns: 60px 1fr 44px; gap: 10px; align-items: center; font-size: 12.5px; }
+.meter .row span:first-child { color: var(--muted); }
+.meter .row span:last-child { text-align: right; }
+.track { height: 6px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .6s ease; }
+.svc { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.svc li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; background: var(--surface2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+.svc li i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+.svc li.warn i { background: var(--warn); }
+.svc li small { margin-left: auto; color: var(--muted); font-family: var(--f-mono); font-size: 11px; white-space: nowrap; }
+
+/* units */
+.units { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 12px; }
+.unit { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; cursor: pointer; min-width: 0; text-align: left; font: inherit; color: inherit; }
+.unit:hover { border-color: var(--line2); }
+.unit.sel { border-color: var(--accent); }
+.unit.down { border-color: var(--bad); }
+.unit .uh { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.unit .uh strong { font-family: var(--f-display); font-size: 15px; font-weight: 600; }
+.unit dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.unit dt { color: var(--muted); font-size: 11.5px; }
+.unit dd { margin: 0; font-size: 13.5px; font-weight: 500; }
+.spark { width: 100%; height: 38px; display: block; }
+.pcgrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.pcgrid i { aspect-ratio: 1; border-radius: 4px; border: 1.5px solid var(--ok); background: rgba(46,229,157,.18); display: block; }
+.pcgrid i.warn { border-color: var(--warn); background: rgba(255,176,32,.3); }
+.pcgrid i.off { border-color: var(--line2); background: transparent; }
+.pcgrid i.net { border-color: var(--bad); border-style: dashed; background: rgba(255,77,94,.08); }
+.pcnote { font-size: 12px; color: var(--muted); }
+
+/* bottom */
+.bottom { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: var(--f-mono); }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.s1 { stroke: var(--c1); } .s2 { stroke: var(--c2); } .s3 { stroke: var(--c3); } .s4 { stroke: var(--c4); } .s0 { stroke: var(--fg); }
+.d1 { fill: var(--c1); } .d2 { fill: var(--c2); } .d3 { fill: var(--c3); } .d4 { fill: var(--c4); } .d0 { fill: var(--fg); }
+.legend .b1 { background: var(--c1); } .legend .b2 { background: var(--c2); } .legend .b3 { background: var(--c3); } .legend .b4 { background: var(--c4); } .legend .b0 { background: var(--fg); }
+.log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 300px; overflow: auto; }
+.log li { display: grid; grid-template-columns: 64px 54px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12.5px; align-items: baseline; }
+.log li:first-child { border-top: 0; }
+.log .tm { color: var(--muted); font-family: var(--f-mono); font-size: 11.5px; }
+.log .lv { font-size: 10.5px; letter-spacing: .08em; font-weight: 600; text-transform: uppercase; }
+.lv.info { color: var(--accent); } .lv.warn { color: var(--warn); } .lv.bad { color: var(--bad); } .lv.ok { color: var(--ok); }
+.foot { color: var(--muted); font-size: 12px; }
+
+@media (max-width: 960px) { .main, .bottom { grid-template-columns: minmax(0, 1fr); } .divider { display: none; } }
+@media (max-width: 480px) { .srv-top { flex-direction: column; align-items: flex-start; } .svc { grid-template-columns: 1fr; } .log li { grid-template-columns: 58px 1fr; } .log .lv { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pill.ok i { animation: none; } .bar-fg, .track i, .gauge .g-fg { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14a4ff"/><stop offset="1" stop-color="#0a4cff"/></linearGradient></defs>
+        <path d="M4 6h34a18 18 0 0 1 13 30L42 46l-6-6 8-9a8 8 0 0 0-6-13H14z" fill="var(--fg)"/>
+        <path d="M4 58V34a10 10 0 0 1 10-10h24l-12 12H16v10z" fill="url(#gb)"/>
+        <path d="M24 38h12l22 20H40z" fill="url(#gb)"/>
+      </svg>
+      <div>
+        <div class="word">Reh<b>K</b></div>
+        <div class="sub">Tecnologia</div>
+      </div>
+      <div class="divider"></div>
+      <div class="title-block"><strong>Centro de Monitoramento</strong><span>Rede corporativa · 1 matriz, 4 unidades</span></div>
+    </div>
+    <div class="head-right">
+      <span class="pill ok" id="overall"><i></i><span id="overallTxt">Todos os sistemas operacionais</span></span>
+      <span class="clock mono" id="clock">--:--:--</span>
+      <button class="btn" id="failBtn" type="button">Simular queda de link</button>
+    </div>
+  </header>
+
+  <section class="kpis" aria-label="Resumo da rede">
+    <div class="kpi"><div class="l">Unidades online</div><div class="v"><span id="kUnits">4</span><small>/ 4</small></div><div class="d" id="kUnitsD">Todos os links ativos</div></div>
+    <div class="kpi"><div class="l">Computadores ativos</div><div class="v"><span id="kPcs">0</span><small id="kPcsT">/ 32</small></div><div class="d" id="kPcsD"></div></div>
+    <div class="kpi"><div class="l">Latência média</div><div class="v"><span id="kLat">0</span><small>ms</small></div><div class="d">Matriz até as unidades</div></div>
+    <div class="kpi"><div class="l">CPU média da rede</div><div class="v"><span id="kCpu">0</span><small>%</small></div><div class="d">Computadores das unidades</div></div>
+    <div class="kpi"><div class="l">Tráfego total</div><div class="v"><span id="kTr">0</span><small>Mbps</small></div><div class="d">Entrada + saída</div></div>
+  </section>
+
+  <section class="main">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Estrutura da rede</h2>
+        <div class="legend">
+          <span><i style="background:var(--ok)"></i>Ativo</span>
+          <span><i style="background:var(--warn)"></i>CPU alta</span>
+          <span><i style="border:1.5px solid var(--muted)"></i>Desligado</span>
+          <span><i style="background:var(--bad)"></i>Sem rede</span>
+        </div>
+      </div>
+      <div class="scroll"><svg class="topo" id="topo" viewBox="0 0 900 540" role="img" aria-label="Topologia: internet, servidor matriz e quatro unidades com seus computadores"></svg></div>
+    </div>
+
+    <div class="panel srv">
+      <div class="panel-head" style="margin:0"><h2>Servidor matriz</h2><span class="pill ok" id="srvPill"><i></i>Online</span></div>
+      <div class="srv-top">
+        <div class="gauge">
+          <svg viewBox="0 0 112 112"><circle class="g-bg" cx="56" cy="56" r="46"/><circle class="g-fg" id="gFg" cx="56" cy="56" r="46" stroke-dasharray="289.03" stroke-dashoffset="289.03"/></svg>
+          <div class="g-txt"><b id="gTxt">0%</b><span>CPU</span></div>
+        </div>
+        <div class="srv-meta">
+          <div><span>Host</span><b class="mono">srv-matriz</b></div>
+          <div><span>IP</span><b class="mono">10.0.0.1</b></div>
+          <div><span>Uptime</span><b class="mono" id="sUp">-</b></div>
+          <div><span>Temperatura</span><b class="mono" id="sTemp">-</b></div>
+          <div><span>Carga (1 min)</span><b class="mono" id="sLoad">-</b></div>
+          <div><span>Rede</span><b class="mono" id="sNet">-</b></div>
+        </div>
+      </div>
+      <div class="meter">
+        <div class="row"><span>Memória</span><div class="track"><i id="mRam"></i></div><span class="mono" id="vRam">0%</span></div>
+        <div class="row"><span>Disco</span><div class="track"><i id="mDisk"></i></div><span class="mono" id="vDisk">0%</span></div>
+        <div class="row"><span>Backup</span><div class="track"><i id="mBk" style="width:100%"></i></div><span class="mono">OK</span></div>
+      </div>
+      <div>
+        <h2 style="margin-bottom:8px">Serviços</h2>
+        <ul class="svc" id="svc"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="panel-head"><h2>Unidades</h2><span class="foot">Clique em uma unidade para destacá-la no mapa</span></div>
+    <div class="units" id="units"></div>
+  </section>
+
+  <section class="bottom">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Uso de CPU · último minuto</h2>
+        <div class="legend" id="chartLegend"></div>
+      </div>
+      <svg class="chart" id="chart" viewBox="0 0 640 240" role="img" aria-label="Gráfico de uso de CPU por unidade e do servidor matriz"></svg>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Eventos</h2><span class="foot">Dados de exemplo, simulados</span></div>
+      <ul class="log" id="log"></ul>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  var $ = function (s) { return document.querySelector(s); };
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var MX = 450, MY = 285;
+  var UNITS = [
+    { id: 'norte', name: 'Unidade Norte', pre: 'NOR', x: 150, y: 160, c: 1, lat: 9,  cpu: 38, dl: 142, ul: 51 },
+    { id: 'leste', name: 'Unidade Leste', pre: 'LES', x: 750, y: 160, c: 2, lat: 14, cpu: 46, dl: 118, ul: 44 },
+    { id: 'sul',   name: 'Unidade Sul',   pre: 'SUL', x: 150, y: 420, c: 3, lat: 11, cpu: 41, dl: 96,  ul: 33 },
+    { id: 'centro',name: 'Unidade Centro',pre: 'CEN', x: 750, y: 420, c: 4, lat: 17, cpu: 52, dl: 164, ul: 62 }
+  ];
+  var PCS_PER = 8;
+
+  UNITS.forEach(function (u) {
+    u.up = true; u.latency = u.lat; u.loss = 0; u.dlv = u.dl; u.ulv = u.ul; u.cpuAvg = u.cpu; u.hist = [];
+    u.pcs = [];
+    for (var i = 0; i < PCS_PER; i++) {
+      var p = { name: u.pre + '-PC' + pad(i + 1), cpu: rnd(14, 60), target: rnd(15, 60), off: false, hot: false };
+      u.pcs.push(p);
+    }
+  });
+  UNITS[1].pcs[2].off = true; UNITS[1].pcs[2].cpu = 0;           // Leste PC03 desligado
+  UNITS[2].pcs[5].hot = true; UNITS[2].pcs[5].target = 92; UNITS[2].pcs[5].cpu = 90; // Sul PC06 com CPU alta
+
+  var srv = { cpu: 30, ram: 58, disk: 71, temp: 52, load: 1.1, hist: [], upBase: 86 * 86400 + 14 * 3600 + 22 * 60, t0: Date.now() };
+  var SERVICES = [
+    { n: 'DNS', d: 'ok' }, { n: 'DHCP', d: 'ok' }, { n: 'Active Directory', d: 'ok' },
+    { n: 'VPN entre unidades', d: 'vpn' }, { n: 'Backup', d: '02:00' }, { n: 'Antivírus', d: 'ok' }
+  ];
+
+  function pcState(u, p) {
+    if (p.off) return 'off';
+    if (!u.up) return 'net';
+    return p.cpu >= 85 ? 'warn' : 'ok';
+  }
+
+  /* ---------- topology ---------- */
+  var topo = $('#topo');
+  var links = [];
+  var defs = el('defs', {}, topo);
+
+  function addLink(x1, y1, x2, y2, key, label) {
+    var line = el('line', { x1: x1, y1: y1, x2: x2, y2: y2, 'class': 'lnk' }, topo);
+    var L = { x1: x1, y1: y1, x2: x2, y2: y2, key: key, line: line, up: true, pk: [] };
+    links.push(L);
+    return L;
+  }
+  // links first (drawn under nodes)
+  var netLink = addLink(MX, 74, MX, MY - 55, 'net');
+  var uLinks = {};
+  UNITS.forEach(function (u) {
+    var ang = Math.atan2(u.y - MY, u.x - MX);
+    var sx = MX + Math.cos(ang) * 0, sy = MY;
+    var L = addLink(MX + (u.x > MX ? 80 : -80), MY + (u.y > MY ? 30 : -30), u.x + (u.x > MX ? -52 : 52), u.y + (u.y > MY ? -23 : 23), u.id);
+    uLinks[u.id] = L;
+  });
+  links.forEach(function (L) {
+    for (var i = 0; i < 3; i++) {
+      var c = el('circle', { r: 3.2, 'class': 'pkt' }, topo);
+      L.pk.push({ el: c, t: Math.random(), v: rnd(0.12, 0.26), dir: i % 2 ? -1 : 1 });
+    }
+  });
+  var netLat = el('text', { x: MX + 12, y: 112, 'class': 'lat-t' }, topo);
+  UNITS.forEach(function (u) {
+    var L = uLinks[u.id];
+    u.latTxt = el('text', { x: (L.x1 + L.x2) / 2, y: (L.y1 + L.y2) / 2 - 8, 'text-anchor': 'middle', 'class': 'lat-t' }, topo);
+  });
+
+  // internet
+  var cl = el('g', {}, topo);
+  el('rect', { x: MX - 105, y: 30, width: 210, height: 44, rx: 22, 'class': 'cloud' }, cl);
+  el('circle', { cx: MX - 80, cy: 52, r: 5, fill: 'var(--ok)' }, cl).setAttribute('id', 'netDot');
+  var t1 = el('text', { x: MX - 66, y: 49, 'class': 't-label' }, cl); t1.textContent = 'Internet';
+  var t2 = el('text', { x: MX - 66, y: 64, 'class': 't-sub' }, cl); t2.textContent = 'Fibra 1 Gbps · ISP principal';
+
+  // matriz
+  var mg = el('g', {}, topo);
+  el('rect', { x: MX - 90, y: MY - 62, width: 180, height: 124, rx: 14, 'class': 'node-box', style: 'stroke:var(--accent);stroke-width:2' }, mg);
+  var mc = el('text', { x: MX, y: MY - 40, 'text-anchor': 'middle', 'class': 't-cap' }, mg); mc.textContent = 'SERVIDOR MATRIZ';
+  var mbig = el('text', { x: MX, y: MY + 2, 'text-anchor': 'middle', 'class': 't-big' }, mg); mbig.textContent = '0%';
+  el('rect', { x: MX - 62, y: MY + 14, width: 124, height: 6, rx: 3, 'class': 'bar-bg' }, mg);
+  var mbar = el('rect', { x: MX - 62, y: MY + 14, width: 0, height: 6, rx: 3, 'class': 'bar-fg' }, mg);
+  var msub = el('text', { x: MX, y: MY + 46, 'text-anchor': 'middle', 'class': 't-sub' }, mg); msub.textContent = 'srv-matriz · 10.0.0.1';
+
+  // units + pcs
+  UNITS.forEach(function (u) {
+    var base = Math.atan2(MY - u.y, MX - u.x);
+    var g = el('g', { 'class': 'unit-hub', tabindex: 0, role: 'button', 'aria-label': u.name }, topo);
+    u.hub = g;
+    u.pcEls = [];
+    for (var i = 0; i < PCS_PER; i++) {
+      var a = base + Math.PI + (i - (PCS_PER - 1) / 2) * (260 / (PCS_PER - 1)) * Math.PI / 180;
+      var px = u.x + Math.cos(a) * 92, py = u.y + Math.sin(a) * 82;
+      el('line', { x1: u.x, y1: u.y, x2: px, y2: py, stroke: 'var(--line)', 'stroke-width': 1 }, g);
+    }
+    el('rect', { x: u.x - 52, y: u.y - 23, width: 104, height: 46, rx: 10, 'class': 'node-box' }, g);
+    var n = el('text', { x: u.x, y: u.y - 3, 'text-anchor': 'middle', 'class': 't-label' }, g); n.textContent = u.name.replace('Unidade ', 'Unid. ');
+    u.hubSub = el('text', { x: u.x, y: u.y + 14, 'text-anchor': 'middle', 'class': 't-sub' }, g);
+    for (var j = 0; j < PCS_PER; j++) {
+      var b = base + Math.PI + (j - (PCS_PER - 1) / 2) * (260 / (PCS_PER - 1)) * Math.PI / 180;
+      var cx = u.x + Math.cos(b) * 92, cy = u.y + Math.sin(b) * 82;
+      var pg = el('g', { 'class': 'pc ok' }, g);
+      el('rect', { x: cx - 11, y: cy - 9, width: 22, height: 14, rx: 2.5, 'class': 'scr' }, pg);
+      el('line', { x1: cx - 5, y1: cy + 9, x2: cx + 5, y2: cy + 9 }, pg);
+      var tt = el('title', {}, pg);
+      u.pcEls.push({ g: pg, title: tt });
+    }
+    function sel() { select(u.id); }
+    g.addEventListener('click', sel);
+    g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel(); } });
+  });
+
+  /* ---------- cards ---------- */
+  var unitsEl = $('#units');
+  UNITS.forEach(function (u) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'unit'; b.id = 'card-' + u.id;
+    var grid = ''; for (var i = 0; i < PCS_PER; i++) grid += '<i></i>';
+    b.innerHTML =
+      '<div class="uh"><strong>' + u.name + '</strong><span class="pill ok"><i></i><span>Online</span></span></div>' +
+      '<dl><div><dt>Latência</dt><dd class="mono" data-f="lat"></dd></div><div><dt>Perda de pacotes</dt><dd class="mono" data-f="loss"></dd></div>' +
+      '<div><dt>Download</dt><dd class="mono" data-f="dl"></dd></div><div><dt>Upload</dt><dd class="mono" data-f="ul"></dd></div></dl>' +
+      '<svg class="spark" viewBox="0 0 200 38" preserveAspectRatio="none"><polygon data-f="area" fill="var(--c' + u.c + ')" fill-opacity=".14" points=""/><polyline data-f="line" fill="none" stroke="var(--c' + u.c + ')" stroke-width="1.8" stroke-linejoin="round" points=""/></svg>' +
+      '<div class="pcgrid" data-f="grid">' + grid + '</div><div class="pcnote" data-f="note"></div>';
+    b.addEventListener('click', function () { select(u.id); });
+    unitsEl.appendChild(b);
+    u.card = b;
+    u.f = {};
+    b.querySelectorAll('[data-f]').forEach(function (n) { u.f[n.getAttribute('data-f')] = n; });
+    u.pill = b.querySelector('.pill');
+  });
+
+  var selected = null;
+  function select(id) {
+    selected = selected === id ? null : id;
+    UNITS.forEach(function (u) {
+      var on = selected === u.id;
+      u.hub.classList.toggle('sel', on);
+      u.card.classList.toggle('sel', on);
+    });
+  }
+
+  /* ---------- services ---------- */
+  var svcEl = $('#svc');
+  var svcRefs = SERVICES.map(function (s) {
+    var li = document.createElement('li');
+    li.innerHTML = '<i></i><span>' + s.n + '</span><small></small>';
+    svcEl.appendChild(li);
+    return { li: li, small: li.querySelector('small'), s: s };
+  });
+
+  /* ---------- chart ---------- */
+  var chart = $('#chart');
+  var CW = 640, CH = 240, ML = 34, MR = 10, MT = 10, MB = 22;
+  var PW = CW - ML - MR, PH = CH - MT - MB;
+  [0, 25, 50, 75, 100].forEach(function (v) {
+    var y = MT + PH - v / 100 * PH;
+    el('line', { x1: ML, x2: CW - MR, y1: y, y2: y, 'class': 'grid' }, chart);
+    var t = el('text', { x: ML - 6, y: y + 4, 'text-anchor': 'end' }, chart); t.textContent = v + '%';
+  });
+  var tl = el('text', { x: ML, y: CH - 5 }, chart); tl.textContent = '-60 s';
+  var tr = el('text', { x: CW - MR, y: CH - 5, 'text-anchor': 'end' }, chart); tr.textContent = 'agora';
+  var series = [{ k: 0, name: 'Matriz', get: function () { return srv.hist; } }].concat(UNITS.map(function (u) {
+    return { k: u.c, name: u.name.replace('Unidade ', ''), get: function () { return u.hist; } };
+  }));
+  series.forEach(function (s) {
+    s.line = el('polyline', { 'class': 's' + s.k }, chart);
+    s.dot = el('circle', { r: 3.6, 'class': 'd' + s.k }, chart);
+  });
+  $('#chartLegend').innerHTML = series.map(function (s) { return '<span><i class="b' + s.k + '"></i>' + s.name + '</span>'; }).join('');
+
+  /* ---------- log ---------- */
+  var logEl = $('#log'), logs = [];
+  function fmt(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  var LV = { info: 'Info', warn: 'Alerta', bad: 'Crítico', ok: 'Normal' };
+  function addLog(level, msg, d) {
+    logs.unshift({ level: level, msg: msg, d: d || new Date() });
+    if (logs.length > 30) logs.pop();
+    logEl.innerHTML = logs.map(function (l) {
+      return '<li><span class="tm">' + fmt(l.d) + '</span><span class="lv ' + l.level + '">' + LV[l.level] + '</span><span>' + l.msg + '</span></li>';
+    }).join('');
+  }
+  var now0 = Date.now();
+  addLog('info', 'Monitoramento iniciado. 4 unidades sincronizadas com a matriz.', new Date(now0 - 42 * 60000));
+  addLog('ok', 'Backup noturno concluído em srv-matriz (118 GB).', new Date(now0 - 31 * 60000));
+  addLog('info', 'Atualização de antivírus distribuída para 32 computadores.', new Date(now0 - 18 * 60000));
+  addLog('warn', 'SUL-PC06 com uso de CPU acima de 85%.', new Date(now0 - 4 * 60000));
+  addLog('info', 'LES-PC03 desligado pelo usuário.', new Date(now0 - 2 * 60000));
+
+  var EVENTS = [
+    ['info', 'Backup incremental concluído · Unidade {u}.'],
+    ['ok', 'Latência da {u} normalizada.'],
+    ['info', 'Login de administrador na matriz (10.0.0.1).'],
+    ['info', 'Atualização de definições concluída · Unidade {u}.'],
+    ['warn', 'Pico de tráfego na {u} (acima de 180 Mbps).']
+  ];
+
+  /* ---------- simulation ---------- */
+  var tick = 0;
+  function step() {
+    tick++;
+    var runningAll = [], upLat = [], totalTr = 0;
+    UNITS.forEach(function (u) {
+      u.pcs.forEach(function (p) {
+        if (p.off) { p.cpu = 0; return; }
+        if (!p.hot && Math.random() < 0.08) p.target = rnd(12, 72);
+        p.cpu = clamp(p.cpu + (p.target - p.cpu) * 0.28 + rnd(-4, 4), 3, 99);
+        if (p.hot) p.cpu = clamp(p.cpu, 86, 98);
+      });
+      var run = u.pcs.filter(function (p) { return !p.off; });
+      var avg = run.reduce(function (a, p) { return a + p.cpu; }, 0) / (run.length || 1);
+      u.cpuAvg = avg;
+      if (u.up) {
+        u.latency = clamp(u.latency + rnd(-1.6, 1.6) + (u.lat - u.latency) * 0.2, u.lat - 4, u.lat + 9);
+        u.loss = Math.random() < 0.04 ? rnd(0.1, 0.6) : Math.max(0, u.loss * 0.5);
+        u.dlv = clamp(u.dlv + rnd(-12, 12) + (u.dl - u.dlv) * 0.15, 20, 220);
+        u.ulv = clamp(u.ulv + rnd(-5, 5) + (u.ul - u.ulv) * 0.15, 8, 90);
+        upLat.push(u.latency); totalTr += u.dlv + u.ulv;
+      } else { u.dlv = 0; u.ulv = 0; u.loss = 100; }
+      u.hist.push(u.up ? avg : avg * 0.35);
+      if (u.hist.length > 60) u.hist.shift();
+      if (u.up) runningAll = runningAll.concat(run);
+    });
+    srv.cpu = clamp(srv.cpu + (16 + UNITS.reduce(function (a, u) { return a + (u.up ? u.cpuAvg : 8); }, 0) / 4 * 0.45 - srv.cpu) * 0.3 + rnd(-3, 3), 6, 96);
+    srv.ram = clamp(srv.ram + rnd(-0.6, 0.6), 50, 70);
+    srv.temp = clamp(srv.temp + (44 + srv.cpu * 0.2 - srv.temp) * 0.2 + rnd(-0.4, 0.4), 40, 78);
+    srv.load = clamp(srv.cpu / 28 + rnd(-0.12, 0.12), 0.2, 4);
+    srv.hist.push(srv.cpu); if (srv.hist.length > 60) srv.hist.shift();
+    srv.net = totalTr;
+    srv.lat = upLat.length ? upLat.reduce(function (a, b) { return a + b; }, 0) / upLat.length : 0;
+    srv.ispLat = clamp((srv.ispLat || 4) + rnd(-0.4, 0.4), 3, 7);
+  }
+
+  function setText(id, v) { var n = document.getElementById(id); if (n && n.textContent !== String(v)) n.textContent = v; }
+
+  function paint() {
+    var upCount = UNITS.filter(function (u) { return u.up; }).length;
+    var total = UNITS.length * PCS_PER;
+    var active = 0, warns = 0, offs = 0, nets = 0;
+    UNITS.forEach(function (u) {
+      u.pcs.forEach(function (p) {
+        var s = pcState(u, p);
+        if (s === 'ok' || s === 'warn') active++;
+        if (s === 'warn') warns++;
+        if (s === 'off') offs++;
+        if (s === 'net') nets++;
+      });
+    });
+    var cpuNet = UNITS.reduce(function (a, u) { return a + u.cpuAvg; }, 0) / UNITS.length;
+
+    setText('kUnits', upCount);
+    setText('kUnitsD', upCount === UNITS.length ? 'Todos os links ativos' : (UNITS.length - upCount) + ' sem link');
+    setText('kPcs', active); setText('kPcsT', '/ ' + total);
+    setText('kPcsD', offs + ' desligado' + (offs === 1 ? '' : 's') + (nets ? ' · ' + nets + ' sem rede' : '') + (warns ? ' · ' + warns + ' com CPU alta' : ''));
+    setText('kLat', srv.lat.toFixed(0)); setText('kCpu', cpuNet.toFixed(0)); setText('kTr', srv.net.toFixed(0));
+
+    // overall
+    var ov = $('#overall'), st = upCount < UNITS.length ? 'bad' : (warns ? 'warn' : 'ok');
+    ov.className = 'pill ' + st;
+    setText('overallTxt', st === 'bad' ? 'Atenção: ' + (UNITS.length - upCount) + ' unidade sem link' : st === 'warn' ? warns + ' alerta de CPU' : 'Todos os sistemas operacionais');
+
+    // topology
+    mbig.textContent = srv.cpu.toFixed(0) + '%';
+    mbar.setAttribute('width', (124 * srv.cpu / 100).toFixed(1));
+    netLat.textContent = srv.ispLat.toFixed(0) + ' ms';
+    UNITS.forEach(function (u) {
+      var L = uLinks[u.id];
+      L.up = u.up;
+      L.line.setAttribute('class', 'lnk' + (u.up ? '' : ' bad'));
+      u.latTxt.textContent = u.up ? u.latency.toFixed(0) + ' ms' : 'sem link';
+      u.latTxt.style.fill = u.up ? '' : 'var(--bad)';
+      u.hub.classList.toggle('down', !u.up);
+      var act = u.pcs.filter(function (p) { return pcState(u, p) === 'ok' || pcState(u, p) === 'warn'; }).length;
+      u.hubSub.textContent = act + '/' + PCS_PER + ' PCs';
+      u.pcs.forEach(function (p, i) {
+        var s = pcState(u, p), e = u.pcEls[i];
+        var cls = 'pc ' + s;
+        if (e.g.getAttribute('class') !== cls) e.g.setAttribute('class', cls);
+        var label = s === 'off' ? 'desligado' : s === 'net' ? 'sem rede' : 'CPU ' + p.cpu.toFixed(0) + '%';
+        e.title.textContent = p.name + ' · ' + label;
+      });
+
+      // card
+      u.card.classList.toggle('down', !u.up);
+      u.pill.className = 'pill ' + (u.up ? 'ok' : 'bad');
+      u.pill.querySelector('span').textContent = u.up ? 'Online' : 'Sem link';
+      u.f.lat.textContent = u.up ? u.latency.toFixed(0) + ' ms' : '—';
+      u.f.loss.textContent = u.up ? u.loss.toFixed(1) + ' %' : '100 %';
+      u.f.dl.textContent = u.up ? u.dlv.toFixed(0) + ' Mbps' : '—';
+      u.f.ul.textContent = u.up ? u.ulv.toFixed(0) + ' Mbps' : '—';
+      var h = u.hist.slice(-30), pts = [];
+      h.forEach(function (v, i) { pts.push((i / 29 * 200).toFixed(1) + ',' + (36 - v / 100 * 34).toFixed(1)); });
+      u.f.line.setAttribute('points', pts.join(' '));
+      u.f.area.setAttribute('points', '0,38 ' + pts.join(' ') + ' ' + (((h.length - 1) / 29) * 200).toFixed(1) + ',38');
+      var cells = u.f.grid.children;
+      u.pcs.forEach(function (p, i) {
+        var s = pcState(u, p);
+        cells[i].className = s === 'ok' ? '' : s;
+        cells[i].title = p.name + ' · ' + (s === 'off' ? 'desligado' : s === 'net' ? 'sem rede' : 'CPU ' + p.cpu.toFixed(0) + '%');
+      });
+      u.f.note.textContent = act + ' de ' + PCS_PER + ' computadores ativos · CPU média ' + u.cpuAvg.toFixed(0) + '%';
+    });
+    $('#netDot').setAttribute('fill', 'var(--ok)');
+
+    // server panel
+    var circ = 289.03;
+    var gf = $('#gFg');
+    gf.setAttribute('stroke-dashoffset', (circ * (1 - srv.cpu / 100)).toFixed(1));
+    gf.style.stroke = srv.cpu > 85 ? 'var(--bad)' : srv.cpu > 70 ? 'var(--warn)' : 'var(--accent)';
+    setText('gTxt', srv.cpu.toFixed(0) + '%');
+    var up = srv.upBase + Math.floor((Date.now() - srv.t0) / 1000);
+    setText('sUp', Math.floor(up / 86400) + ' d ' + pad(Math.floor(up % 86400 / 3600)) + ' h ' + pad(Math.floor(up % 3600 / 60)) + ' m');
+    setText('sTemp', srv.temp.toFixed(0) + ' °C');
+    setText('sLoad', srv.load.toFixed(2));
+    setText('sNet', srv.net.toFixed(0) + ' Mbps');
+    $('#mRam').style.width = srv.ram.toFixed(0) + '%'; setText('vRam', srv.ram.toFixed(0) + '%');
+    $('#mDisk').style.width = srv.disk + '%'; setText('vDisk', srv.disk + '%');
+    svcRefs.forEach(function (r) {
+      if (r.s.d === 'vpn') {
+        r.li.className = upCount < UNITS.length ? 'warn' : '';
+        r.small.textContent = upCount + '/' + UNITS.length + ' túneis';
+      } else { r.li.className = ''; r.small.textContent = r.s.d === 'ok' ? 'ativo' : 'próx. ' + r.s.d; }
+    });
+
+    // chart
+    series.forEach(function (s) {
+      var d = s.get(), pts = [];
+      d.forEach(function (v, i) { pts.push((ML + (i / 59) * PW).toFixed(1) + ',' + (MT + PH - v / 100 * PH).toFixed(1)); });
+      s.line.setAttribute('points', pts.join(' '));
+      var last = d[d.length - 1] || 0;
+      s.dot.setAttribute('cx', (ML + ((d.length - 1) / 59) * PW).toFixed(1));
+      s.dot.setAttribute('cy', (MT + PH - last / 100 * PH).toFixed(1));
+    });
+  }
+
+  /* ---------- failure simulation ---------- */
+  var downId = null;
+  var btn = $('#failBtn');
+  btn.addEventListener('click', function () {
+    if (downId) {
+      var u = UNITS.filter(function (x) { return x.id === downId; })[0];
+      u.up = true; u.latency = u.lat + 6;
+      addLog('ok', 'Link da ' + u.name + ' restabelecido. Túnel VPN reconectado.');
+      downId = null;
+      btn.textContent = 'Simular queda de link'; btn.classList.remove('danger');
+    } else {
+      var cand = UNITS.filter(function (x) { return x.id !== 'norte'; });
+      var v = cand[Math.floor(Math.random() * cand.length)];
+      v.up = false; downId = v.id;
+      addLog('bad', 'Link da ' + v.name + ' fora do ar. ' + v.pcs.filter(function (p) { return !p.off; }).length + ' computadores sem rede.');
+      addLog('warn', 'Túnel VPN com a ' + v.name + ' interrompido.');
+      btn.textContent = 'Restaurar link da ' + v.name.replace('Unidade ', ''); btn.classList.add('danger');
+    }
+    paint();
+  });
+
+  /* ---------- packets animation ---------- */
+  var last = performance.now();
+  function frame(t) {
+    var dt = Math.min(0.1, (t - last) / 1000); last = t;
+    links.forEach(function (L) {
+      L.pk.forEach(function (p) {
+        if (!L.up) { p.el.setAttribute('visibility', 'hidden'); return; }
+        p.el.setAttribute('visibility', 'visible');
+        p.t += p.v * dt; if (p.t > 1) { p.t = 0; }
+        var k = p.dir === 1 ? p.t : 1 - p.t;
+        p.el.setAttribute('cx', (L.x1 + (L.x2 - L.x1) * k).toFixed(1));
+        p.el.setAttribute('cy', (L.y1 + (L.y2 - L.y1) * k).toFixed(1));
+      });
+    });
+    requestAnimationFrame(frame);
+  }
+  if (reduce) {
+    links.forEach(function (L) { L.pk.forEach(function (p, i) {
+      p.el.setAttribute('cx', (L.x1 + (L.x2 - L.x1) * (0.25 + i * 0.25)).toFixed(1));
+      p.el.setAttribute('cy', (L.y1 + (L.y2 - L.y1) * (0.25 + i * 0.25)).toFixed(1));
+    }); });
+  } else { requestAnimationFrame(frame); }
+
+  /* ---------- clock + loop ---------- */
+  function clock() {
+    var d = new Date();
+    $('#clock').textContent = d.toLocaleDateString('pt-BR') + ' ' + fmt(d);
+  }
+  for (var i = 0; i < 60; i++) step();
+  paint(); clock();
+  setInterval(function () {
+    step();
+    if (tick % 11 === 0) {
+      var e = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+      var uu = UNITS[Math.floor(Math.random() * UNITS.length)];
+      if (uu.up) addLog(e[0], e[1].replace('{u}', uu.name.replace('Unidade ', '')));
+    }
+    paint(); clock();
+  }, 1000);
+})();
+</script>
+
+</body></html>
